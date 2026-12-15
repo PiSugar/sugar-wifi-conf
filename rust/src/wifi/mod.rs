@@ -1,3 +1,4 @@
+pub mod lyra;
 pub mod nm;
 pub mod wpa;
 

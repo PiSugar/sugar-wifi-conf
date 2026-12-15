@@ -6,6 +6,12 @@ use tokio::time::{interval, Duration};
 use crate::uuid as suuid;
 
 fn get_wifi_name() -> String {
+    if let Ok(out) = Command::new("wpa_cli").args(["-i", "wlan0", "status"]).output() {
+        let status = String::from_utf8_lossy(&out.stdout);
+        if let Some(ssid) = status.lines().find_map(|line| line.strip_prefix("ssid=")) {
+            return ssid.to_owned();
+        }
+    }
     let output = Command::new("iwconfig").arg("wlan0").output();
     match output {
         Ok(out) => {

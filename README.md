@@ -29,6 +29,18 @@ If you don't have wechat, you can use web-bluetooth to connect to your pi. Make 
 
 ### Install
 
+#### Luckfox Lyra Zero W over USB ADB
+
+On Buildroot 2024.02, use the ARMv7 server built from this revision and its matching installer. Run these commands on the host with one USB board connected as root via ADB.
+
+```sh
+adb -d push sugar-wifi-conf-armv7 /tmp/sugar-wifi-conf-armv7
+adb -d push install-bin.sh /tmp/install-sugar-wifi.sh
+adb -d shell 'SUGAR_WIFI_BINARY=/tmp/sugar-wifi-conf-armv7 bash /tmp/install-sugar-wifi.sh'
+```
+
+On the tested 6.1.99-lyracr1 image, the installer loads the board’s `aic_btusb` driver before generic `btusb` at boot. This lets the driver apply the AIC8800DC Bluetooth firmware patch on power-up. If the installer requests a reboot, run `adb -d reboot`. The BLE service starts automatically. Connect to `luckfox` with the PiSugar client. Wi-Fi changes reload the running supplicant on `wlan0` and are also saved in `/etc/wpa_supplicant.conf`.
+
 #### One-liner install (recommended)
 
 Download a pre-built binary and install as a systemd service — no Rust toolchain required:

@@ -8,6 +8,9 @@ const IFACE_PATH: &str = "/etc/network/interfaces";
 /// Configure WiFi using wpa_supplicant directly.
 /// Parses and modifies wpa_supplicant.conf, then restarts wpa_supplicant.
 pub async fn set_wifi_wpa(ssid: &str, password: &str) -> String {
+    if super::lyra::detected() {
+        return super::lyra::set_wifi(ssid, password).await;
+    }
     // Read existing config
     let data = match fs::read_to_string(CONF_PATH) {
         Ok(d) => d,

@@ -28,7 +28,7 @@ fn detect_ssh_user() -> String {
             }
         }
     }
-    "pi".to_string()
+    if crate::wifi::lyra::detected() { "root" } else { "pi" }.to_string()
 }
 
 /// Build the SSH Username characteristic (read-only).

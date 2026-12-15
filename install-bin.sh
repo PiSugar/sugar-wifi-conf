@@ -53,6 +53,102 @@ URL="$(resolve_url "$VERSION" "$SUFFIX")"
 echo "Architecture : $SUFFIX"
 echo "Download URL : $URL"
 
+if [ "$(tr -d '\000' </proc/device-tree/model 2>/dev/null)" = "Luckfox Lyra Zero W" ] &&
+    [ -f /etc/network/if-pre-up.d/wpa-conf.sh ]; then
+    mkdir -p "$INSTALL_DIR" /usr/local/bin
+    TMP_BINARY=$(mktemp "$INSTALL_DIR/.sugar-wifi-conf.XXXXXX")
+    trap 'rm -f "$TMP_BINARY"' EXIT
+    if [ -n "${SUGAR_WIFI_BINARY:-}" ]; then
+        cp "$SUGAR_WIFI_BINARY" "$TMP_BINARY"
+    else
+        curl -fSL "$URL" -o "$TMP_BINARY"
+    fi
+    chmod 755 "$TMP_BINARY"
+    "$TMP_BINARY" --help >/dev/null
+    if [ ! -f "$INSTALL_DIR/custom_config.json" ]; then
+        cat > "$INSTALL_DIR/custom_config.json" <<'JSON'
+{"info":[{"label":"CPU Temp","command":"awk '{printf \"%.1f C\", $1/1000}' /sys/class/thermal/thermal_zone0/temp","interval":5}],"commands":[]}
+JSON
+    fi
+    init=/etc/init.d/S99sugar-wifi-config
+    if [ -x "$init" ]; then
+        "$init" stop
+    elif [ -x "$INSTALL_DIR/init-service" ]; then
+        "$INSTALL_DIR/init-service" stop
+    fi
+    # S03modules_init loads generic btusb. The AIC driver must probe the
+    # cold controller first to upload the board-supplied Bluetooth patch.
+    modprobe aic_btusb
+    early=/etc/init.d/S02sugar-lyra-bluetooth
+    cat > "$early" <<'DRIVER'
+#!/bin/sh
+case "$1" in
+    start) modprobe aic_btusb ;;
+esac
+DRIVER
+    chmod 755 "$early"
+    mv -f "$TMP_BINARY" "$INSTALL_DIR/sugar-wifi-conf"
+    ln -sf "$INSTALL_DIR/sugar-wifi-conf" /usr/local/bin/sugar-wifi-conf
+    # Keep failed probes out of Buildroot's S??* boot sequence.
+    if [ -f "$init" ]; then mv -f "$init" "$INSTALL_DIR/init-service"; fi
+    cat > "$INSTALL_DIR/init-service" <<'INIT'
+#!/bin/sh
+dir=/opt/sugar-wifi-config
+bin=$dir/sugar-wifi-conf
+pid=/run/sugar-wifi-config.pid
+case "$1" in
+    start)
+        case "$(readlink /sys/class/bluetooth/hci0/device/driver)" in
+            */aic_btusb) ;;
+            *) echo "AIC Bluetooth driver is not active. Reboot to load it before btusb." >&2
+               exit 1 ;;
+        esac
+        cd "$dir" || exit 1
+        start-stop-daemon -S -o -b -m -p "$pid" -x "$bin" -- \
+            --name luckfox --key pisugar --config "$dir/custom_config.json" ;;
+    stop)
+        start-stop-daemon -K -o -s INT -p "$pid" -x "$bin" || exit 1
+        remaining=10
+        while start-stop-daemon -K -t -p "$pid" -x "$bin" >/dev/null 2>&1; do
+            [ "$remaining" -gt 0 ] || exit 1
+            remaining=$((remaining - 1))
+            sleep 1
+        done
+        rm -f "$pid" ;;
+    restart) "$0" stop && "$0" start ;;
+    *) echo "Usage: $0 {start|stop|restart}" >&2; exit 2 ;;
+esac
+INIT
+    runner="$INSTALL_DIR/init-service"
+    chmod 755 "$runner"
+    if [[ "$(readlink /sys/class/bluetooth/hci0/device/driver)" != */aic_btusb ]]; then
+        cp "$runner" "$init"
+        echo "Installed. Reboot the board to initialize AIC Bluetooth and start $init."
+        exit 0
+    fi
+    "$runner" start
+    # The AIC controller on some images resets a few seconds after accepting
+    # the advertisement. Require sustained registration before enabling boot.
+    for ((second=0, stable=0; second<45; second++)); do
+        state=$(bluetoothctl show 2>/dev/null || true)
+        if [[ "$state" == *fd2b4448-aa0f-4a15-a62f-eb0be77a0000* ]] &&
+            grep -Eq 'ActiveInstances:.*\([1-9][0-9]*\)' <<<"$state"; then
+            ((++stable >= 15)) && break
+        elif ((stable > 0)); then
+            break
+        fi
+        sleep 1
+    done
+    if ((stable < 15)); then
+        "$runner" stop
+        echo "BLE registration or advertising was lost. Check BlueZ and the AIC Wi-Fi/BT firmware. Boot service disabled." >&2
+        exit 1
+    fi
+    cp "$runner" "$init"
+    echo "Installed Luckfox Buildroot service $init"
+    exit 0
+fi
+
 # Stop existing service before replacing the binary to avoid "Text file busy"
 if [ -f "$SERVICE_FILE" ]; then
     echo "Stopping existing service..."

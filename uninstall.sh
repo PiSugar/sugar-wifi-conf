@@ -10,6 +10,18 @@ OLD_INSTALL_DIR="/home/pi/sugar-wifi-conf"
 
 echo "Uninstalling Sugar WiFi Configuration..."
 
+if [ -x "$INSTALL_DIR/init-service" ] || [ -x /etc/init.d/S99sugar-wifi-config ]; then
+    runner="$INSTALL_DIR/init-service"
+    [ -x "$runner" ] || runner=/etc/init.d/S99sugar-wifi-config
+    "$runner" stop || exit 1
+    rm -f /etc/init.d/S99sugar-wifi-config /etc/init.d/S02sugar-lyra-bluetooth
+    if [ "$(readlink /usr/local/bin/sugar-wifi-conf)" = "$INSTALL_DIR/sugar-wifi-conf" ]; then
+        rm -f /usr/local/bin/sugar-wifi-conf
+    fi
+    rm -rf "$INSTALL_DIR"
+    exit 0
+fi
+
 # --- Clean up systemd service (support/node & master) ---
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     echo "Stopping $SERVICE_NAME..."

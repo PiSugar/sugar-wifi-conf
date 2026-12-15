@@ -27,7 +27,7 @@ pub fn build_input(key: String, notify_tx: Arc<watch::Sender<String>>) -> Charac
                 let notify_tx = notify_tx.clone();
                 async move {
                     let input = String::from_utf8_lossy(&data).to_string();
-                    log::info!("Input write request: {}", input);
+                    log::info!("Wi-Fi configuration write received");
 
                     let parts: Vec<&str> = input.split(CONCAT_TAG).collect();
                     if parts.len() < 3 {
@@ -96,7 +96,7 @@ pub fn build_input_sep(key: String, notify_tx: Arc<watch::Sender<String>>) -> Ch
                 let last_change = last_change.clone();
                 async move {
                     let chunk = String::from_utf8_lossy(&data).to_string();
-                    log::debug!("InputSep write: {}", chunk);
+                    log::debug!("Received {} configuration bytes", data.len());
 
                     let mut buf = buffer.lock().unwrap();
                     buf.push_str(&chunk);

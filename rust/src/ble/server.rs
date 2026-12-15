@@ -127,11 +127,16 @@ pub async fn run_ble_server(args: Args, custom_config: CustomConfig) -> bluer::R
     log::info!("GATT application registered");
 
     // Set up advertising
+    let lyra = crate::wifi::lyra::detected();
     let le_advertisement = bluer::adv::Advertisement {
         advertisement_type: bluer::adv::Type::Peripheral,
         service_uuids: vec![suuid::parse_uuid(suuid::SERVICE_ID)]
             .into_iter()
             .collect(),
+        local_name: lyra.then(|| args.name.clone()),
+        // The Lyra image defaults to 1280 ms, which makes short scans miss it.
+        min_interval: lyra.then_some(Duration::from_millis(100)),
+        max_interval: lyra.then_some(Duration::from_millis(100)),
         discoverable: Some(true),
         ..Default::default()
     };

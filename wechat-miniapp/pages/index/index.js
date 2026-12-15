@@ -28,34 +28,35 @@ Page({
     });
   },
   onLoad() {
+    this.onDevicesFound = ({ devices }) => this.addDevices(devices);
+    wx.onBluetoothDeviceFound(this.onDevicesFound);
     wx.startPullDownRefresh({
       success: function () {
         console.log("Enable Refresh");
       },
     });
   },
+  onUnload() {
+    wx.offBluetoothDeviceFound(this.onDevicesFound);
+  },
+  addDevices(devices) {
+    const piList = this.data.piList.slice();
+    for (const device of devices) {
+      if (!device.deviceId) continue;
+      const name = (device.localName || device.name || "").toLowerCase();
+      const existing = piList.find((item) => item.deviceId === device.deviceId);
+      if (!existing) {
+        piList.push({ deviceId: device.deviceId, name: name || device.deviceId });
+      } else if (name && existing.name === device.deviceId) {
+        existing.name = name;
+      }
+    }
+    this.setData({ piList });
+    this.getCacheNames();
+  },
   onPullDownRefresh: async function () {
     console.log("refresh");
     wx.stopPullDownRefresh();
-    const page = this;
-    wx.onBluetoothDeviceFound(function (res) {
-      let deviceId = res.devices[0].deviceId;
-      let name = res.devices[0].name.toLowerCase();
-      if (page.data.piList.filter((i) => i.deviceId === deviceId).length > 0)
-        return; //排除重复蓝牙ID
-      console.log(res);
-      console.log("A Raspberry Pi is found! " + deviceId);
-      page.data.piList.push({
-        deviceId: deviceId,
-        name: name,
-      });
-      console.log(page.data.piList);
-      page.setData({
-        piList: page.data.piList,
-      });
-      page.getCacheNames();
-    });
-
     let openResult = await apiAsync("openBluetoothAdapter");
     console.log(openResult);
     let userSetting = await apiAsync("getSetting");
@@ -76,6 +77,10 @@ Page({
         },
       });
     }
+    const connected = await apiAsync("getConnectedBluetoothDevices", {
+      services: [UUID.SERVICE_ID],
+    });
+    if (connected.devices) this.addDevices(connected.devices);
     let discoverResult = await apiAsync("startBluetoothDevicesDiscovery", {
       services: [UUID.SERVICE_ID],
     });
