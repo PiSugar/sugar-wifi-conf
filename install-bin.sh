@@ -15,6 +15,12 @@ TMP_BINARY="$INSTALL_DIR/sugar-wifi-conf.tmp"
 
 # --- Detect architecture ---
 detect_arch() {
+    if [ -r /proc/device-tree/model ] &&
+        [ "$(tr -d '\000' </proc/device-tree/model)" = "Luckfox Lyra Zero W" ] &&
+        [ -f /etc/network/if-pre-up.d/wpa-conf.sh ]; then
+        echo "lyra-zero-w"
+        return
+    fi
     local arch
     arch="$(uname -m)"
     case "$arch" in
@@ -53,8 +59,7 @@ URL="$(resolve_url "$VERSION" "$SUFFIX")"
 echo "Architecture : $SUFFIX"
 echo "Download URL : $URL"
 
-if [ "$(tr -d '\000' </proc/device-tree/model 2>/dev/null)" = "Luckfox Lyra Zero W" ] &&
-    [ -f /etc/network/if-pre-up.d/wpa-conf.sh ]; then
+if [ "$SUFFIX" = lyra-zero-w ]; then
     mkdir -p "$INSTALL_DIR" /usr/local/bin
     TMP_BINARY=$(mktemp "$INSTALL_DIR/.sugar-wifi-conf.XXXXXX")
     trap 'rm -f "$TMP_BINARY"' EXIT

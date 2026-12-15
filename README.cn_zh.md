@@ -22,12 +22,12 @@ PiSugar APP / 微信小程序 请扫描上方二维码获取。
 
 #### 通过 USB ADB 安装到 Luckfox Lyra Zero W
 
-适用于 Buildroot 2024.02。准备从本版本构建的 ARMv7 服务程序（文件名为 `sugar-wifi-conf-armv7`）及配套安装脚本。在电脑上连接一台已开启 root ADB 的开发板，执行以下命令。
+适用于 Buildroot 2024.02。从 Release 下载静态二进制文件 `sugar-wifi-conf-lyra-zero-w`，并准备同一标签下的安装脚本。在电脑上连接一台已开启 root ADB 的开发板，执行以下命令。
 
 ```sh
-adb -d push sugar-wifi-conf-armv7 /tmp/sugar-wifi-conf-armv7
+adb -d push sugar-wifi-conf-lyra-zero-w /tmp/sugar-wifi-conf-lyra-zero-w
 adb -d push install-bin.sh /tmp/install-sugar-wifi.sh
-adb -d shell 'SUGAR_WIFI_BINARY=/tmp/sugar-wifi-conf-armv7 bash /tmp/install-sugar-wifi.sh'
+adb -d shell 'SUGAR_WIFI_BINARY=/tmp/sugar-wifi-conf-lyra-zero-w bash /tmp/install-sugar-wifi.sh'
 ```
 
 在已测的 6.1.99-lyracr1 镜像上，安装脚本会安排板载驱动 `aic_btusb` 在通用 `btusb` 之前加载，使 AIC8800DC 上电时能加载蓝牙固件补丁。如果安装器提示重启，执行 `adb -d reboot`。重启后配网服务会自动运行。在 PiSugar 客户端中连接 `luckfox` 即可配网。新配置会加载到正在管理 `wlan0` 的进程，并保存到 `/etc/wpa_supplicant.conf` 供下次启动使用。
@@ -49,6 +49,7 @@ curl -sSL https://repo.pisugar.uk/PiSugar/sugar-wifi-conf/raw/master/install-bin
 
 | 型号 | 架构 | 二进制文件 |
 | --- | --- | --- |
+| Luckfox Lyra Zero W (Buildroot) | ARMv7 (Cortex-A7) | `sugar-wifi-conf-lyra-zero-w` |
 | Pi Zero, Zero W, Pi 1 | ARMv6 (armv6l) | `sugar-wifi-conf-armv6` |
 | Pi 2, 3, 4, Zero 2 W (32位系统) | ARMv7 (armv7l) | `sugar-wifi-conf-armv7` |
 | Pi 3, 4, 5, Zero 2 W (64位系统) | AArch64 (aarch64) | `sugar-wifi-conf-aarch64` |

@@ -72,11 +72,18 @@ jobs:
             runs_on: ubuntu-latest
             build_tool: cross
             pkg_config_path: /usr/lib/arm-linux-gnueabihf/pkgconfig
-          - target: arm-unknown-linux-gnueabihf
+          - target: arm-unknown-linux-musleabihf
             suffix: armv6
-            runs_on: self-hosted
-            build_tool: zigbuild
-            pkg_config_path: /usr/lib/arm-linux-gnueabihf/pkgconfig
+            runs_on: ubuntu-24.04-arm
+            build_tool: musl
+            cpu: arm1176jzf-s
+            qemu_cpu: arm1176
+          - target: armv7-unknown-linux-musleabihf
+            suffix: lyra-zero-w
+            runs_on: ubuntu-24.04-arm
+            build_tool: musl
+            cpu: cortex-a7
+            qemu_cpu: cortex-a7
 
     steps:
       - name: Checkout
@@ -97,25 +104,17 @@ jobs:
             cargo install cross --git https://github.com/cross-rs/cross
           fi
 
-      - name: Install armv6 build dependencies
-        if: matrix.build_tool == 'zigbuild'
+      - name: Install Zig for 32-bit ARM C dependencies
+        if: matrix.build_tool == 'musl'
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Install ARM emulator
+        if: matrix.build_tool == 'musl'
         run: |
-          sudo dpkg --add-architecture armhf
-          sudo flock --wait 300 /var/lock/sugar-wifi-conf-actions-apt.lock bash -c '
-            for attempt in {1..6}; do
-              if apt-get -o DPkg::Lock::Timeout=60 update &&
-                 apt-get -o DPkg::Lock::Timeout=60 install -y libdbus-1-dev:armhf pkg-config; then
-                exit 0
-              fi
-              if [ "$attempt" -eq 6 ]; then
-                exit 1
-              fi
-              echo "apt is busy; retrying in 10 seconds ($attempt/6)" >&2
-              sleep 10
-            done
-          '
-          pip3 install ziglang --break-system-packages || pip3 install ziglang
-          cargo install cargo-zigbuild
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
 
       - name: Build for ${{ matrix.target }}
         if: matrix.build_tool == 'cross'
@@ -125,13 +124,25 @@ jobs:
           PKG_CONFIG_PATH: ${{ matrix.pkg_config_path }}
         run: cross build --release --target ${{ matrix.target }}
 
-      - name: Build armv6 for ${{ matrix.target }}
-        if: matrix.build_tool == 'zigbuild'
+      - name: Build and smoke-test static 32-bit ARM server
+        if: matrix.build_tool == 'musl'
         working-directory: rust
         env:
-          PKG_CONFIG_ALLOW_CROSS: "1"
-          PKG_CONFIG_PATH: ${{ matrix.pkg_config_path }}
-        run: cargo zigbuild --release --target ${{ matrix.target }}
+          RUSTFLAGS: -C target-cpu=${{ matrix.cpu }} -C linker=rust-lld -C linker-flavor=ld.lld -C target-feature=+crt-static
+          TARGET_AR: ar
+          CRATE_CC_NO_DEFAULTS: '1'
+          CPU: ${{ matrix.cpu }}
+          TARGET: ${{ matrix.target }}
+          QEMU_CPU: ${{ matrix.qemu_cpu }}
+        run: |
+          export TARGET_CC="zig cc -target arm-linux-musleabihf -mcpu=${CPU//-/_} -Os"
+          cargo build --locked --release --target "$TARGET"
+          binary="target/$TARGET/release/sugar-wifi-conf"
+          if readelf -lW "$binary" | grep INTERP || readelf -dW "$binary" | grep NEEDED; then
+            echo "Expected a standalone static binary" >&2
+            exit 1
+          fi
+          qemu-arm -cpu "$QEMU_CPU" "$binary" --help
 
       - name: Rename binary
         run: |
@@ -284,7 +295,7 @@ jobs:
             runs_on: ubuntu-latest
           - target: aarch64-unknown-linux-gnu
             suffix: aarch64
-            runs_on: self-hosted
+            runs_on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
@@ -298,19 +309,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo flock --wait 300 /var/lock/sugar-wifi-conf-actions-apt.lock bash -c '
-            for attempt in {1..6}; do
-              if apt-get -o DPkg::Lock::Timeout=60 update &&
-                 apt-get -o DPkg::Lock::Timeout=60 install -y libdbus-1-dev libgtk-3-dev libxdo-dev pkg-config; then
-                exit 0
-              fi
-              if [ "$attempt" -eq 6 ]; then
-                exit 1
-              fi
-              echo "apt is busy; retrying in 10 seconds ($attempt/6)" >&2
-              sleep 10
-            done
-          '
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev libgtk-3-dev libxdo-dev pkg-config
 
       - name: Build ble-ssh
         working-directory: ble-ssh-client
@@ -435,6 +435,7 @@ jobs:
           cp artifacts/sugar-wifi-conf-aarch64/sugar-wifi-conf-aarch64 release/
           cp artifacts/sugar-wifi-conf-armv7/sugar-wifi-conf-armv7 release/
           cp artifacts/sugar-wifi-conf-armv6/sugar-wifi-conf-armv6 release/
+          cp artifacts/sugar-wifi-conf-lyra-zero-w/sugar-wifi-conf-lyra-zero-w release/
           cp artifacts/ble-ssh-macos-aarch64/ble-ssh-macos-aarch64.zip release/
           cp artifacts/ble-ssh-macos-x86_64/ble-ssh-macos-x86_64.zip release/
           cp artifacts/ble-ssh-windows-x86_64/ble-ssh-windows-x86_64.zip release/
@@ -479,6 +480,7 @@ jobs:
             release/sugar-wifi-conf-aarch64
             release/sugar-wifi-conf-armv7
             release/sugar-wifi-conf-armv6
+            release/sugar-wifi-conf-lyra-zero-w
             release/ble-ssh-macos-aarch64.zip
             release/ble-ssh-macos-x86_64.zip
             release/ble-ssh-windows-x86_64.zip
